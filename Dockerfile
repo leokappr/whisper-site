@@ -18,6 +18,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copie du code source
 COPY whisper_site.py .
+COPY .streamlit .streamlit
 
 # Port et commande de démarrage
 ENV PORT=10000
