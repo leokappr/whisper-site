@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hmac
 import html
 import io
 import json
@@ -7,6 +8,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
@@ -175,6 +177,40 @@ h1, h2, h3 { font-family: 'Orbitron', sans-serif !important; letter-spacing: 0.0
 [data-baseweb="select"] > div { background: var(--panel); border-color: var(--border); border-radius: 12px; }
 [data-testid="stExpander"] { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; }
 [data-testid="stAlert"] { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; }
+
+/* ===== Écran de connexion ===== */
+.lock {
+  width: 86px; height: 86px; margin: 0.5rem auto 1rem; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; font-size: 2.2rem;
+  border: 2px solid var(--cyan); background: rgba(0, 240, 255, 0.06);
+  box-shadow: 0 0 25px rgba(0, 240, 255, 0.35), inset 0 0 20px rgba(0, 240, 255, 0.15);
+  animation: lock-glow 2.4s ease-in-out infinite;
+}
+@keyframes lock-glow {
+  0%,100% { box-shadow: 0 0 18px rgba(0,240,255,0.3), inset 0 0 14px rgba(0,240,255,0.1); }
+  50% { box-shadow: 0 0 38px rgba(168,85,247,0.55), inset 0 0 26px rgba(0,240,255,0.25); }
+}
+.login-title {
+  text-align: center; font-family: 'Orbitron', sans-serif; letter-spacing: 0.3em;
+  color: #fff; text-shadow: 0 0 12px var(--cyan); margin-bottom: 0.3rem;
+}
+.login-sub { text-align: center; color: rgba(219,231,255,0.6); letter-spacing: 0.12em; margin-bottom: 1rem; }
+[data-testid="stForm"] {
+  background: var(--panel); backdrop-filter: blur(12px);
+  border: 1px solid var(--border); border-radius: 22px; padding: 1.5rem 1.8rem;
+  box-shadow: 0 0 40px rgba(0, 240, 255, 0.12);
+}
+.stTextInput input {
+  background: rgba(4, 5, 13, 0.6) !important; color: var(--text) !important;
+  border-radius: 12px !important; font-size: 1.1rem !important; letter-spacing: 0.15em;
+}
+[data-testid="stFormSubmitButton"] button {
+  background: linear-gradient(135deg, rgba(0, 240, 255, 0.25), rgba(168, 85, 247, 0.25));
+  border: 1px solid var(--cyan); border-radius: 12px; color: #fff;
+  font-family: 'Orbitron', sans-serif !important; letter-spacing: 0.2em; transition: all 0.25s ease;
+}
+[data-testid="InputInstructions"] { display: none; }
+[data-testid="stFormSubmitButton"] button:hover { box-shadow: 0 0 22px rgba(0, 240, 255, 0.5); transform: translateY(-2px); }
 
 /* Message de fin */
 .done {
@@ -455,8 +491,45 @@ def base_name(filename: str) -> str:
     return Path(filename or "transcription").stem or "transcription"
 
 
+def check_password() -> bool:
+    """
+    Écran de connexion. Le mot de passe est lu dans la variable d'environnement
+    APP_PASSWORD (jamais écrit dans le code). Si elle n'est pas définie, le site
+    reste verrouillé.
+    """
+    if st.session_state.get("auth_ok"):
+        return True
+
+    hero()
+    expected = os.getenv("APP_PASSWORD")
+    _, centre, _ = st.columns([1, 1.4, 1])
+    with centre:
+        show_html(st, """
+            <div class="lock">🔒</div>
+            <div class="login-title">ACCÈS SÉCURISÉ</div>
+            <div class="login-sub">Entre le code d'accès pour continuer</div>
+        """)
+        if not expected:
+            st.error("Site verrouillé : la variable APP_PASSWORD n'est pas configurée sur le serveur.")
+            return False
+        with st.form("login"):
+            pwd = st.text_input("Code d'accès", type="password")
+            ok = st.form_submit_button("ACCÉDER", use_container_width=True)
+        if ok:
+            if hmac.compare_digest(pwd.encode("utf-8"), expected.encode("utf-8")):
+                st.session_state.auth_ok = True
+                st.rerun()
+            else:
+                time.sleep(1)  # ralentit les essais en série
+                st.error("Code d'accès incorrect.")
+    return False
+
+
 # ---------- Interface ----------
 inject_css()
+
+if not check_password():
+    st.stop()
 
 api_key = os.getenv("OPENAI_API_KEY")
 if not api_key:

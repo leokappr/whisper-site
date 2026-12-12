@@ -7,3 +7,5 @@ services:
     envVars:
       - key: OPENAI_API_KEY
         sync: false   # à remplir dans le tableau de bord Render
+      - key: APP_PASSWORD
+        sync: false   # code d'accès du site, à remplir dans Render
